@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b1220" />
+<title>Deriv AI Trader</title>
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icon.svg" />
+<style>
+  :root{
+    --bg:#0b1220; --card:#131c2e; --card2:#1a2540; --line:#24304a;
+    --text:#e6edf7; --muted:#8494b0; --green:#22c55e; --red:#ef4444;
+    --amber:#f59e0b; --blue:#3b82f6;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    font-size:15px;-webkit-font-smoothing:antialiased}
+  body{padding:12px 12px calc(24px + env(safe-area-inset-bottom))}
+  h1{font-size:17px;margin:0;font-weight:600}
+  .hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--red);display:inline-block;
+    margin-right:7px;transition:background .3s}
+  .dot.on{background:var(--green);box-shadow:0 0 8px var(--green)}
+  .dot.wait{background:var(--amber)}
+  .status{font-size:12px;color:var(--muted);display:flex;align-items:center}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:14px;margin-bottom:12px}
+  .card h2{font-size:12px;text-transform:uppercase;letter-spacing:.7px;
+    color:var(--muted);margin:0 0 10px;font-weight:600}
+  label{display:block;font-size:12px;color:var(--muted);margin:9px 0 4px}
+  input,select{width:100%;background:var(--card2);border:1px solid var(--line);
+    color:var(--text);border-radius:9px;padding:10px 11px;font-size:14px;outline:none;
+    font-family:inherit}
+  input:focus,select:focus{border-color:var(--blue)}
+  .row{display:flex;gap:9px}.row>*{flex:1}
+  button{border:0;border-radius:10px;padding:13px;font-size:14px;font-weight:600;
+    font-family:inherit;cursor:pointer;color:#fff;background:var(--blue);
+    transition:opacity .15s;width:100%}
+  button:active{opacity:.7}
+  button:disabled{opacity:.35;cursor:default}
+  button.green{background:var(--green)}
+  button.red{background:var(--red)}
+  button.ghost{background:var(--card2);color:var(--text);border:1px solid var(--line)}
+  .sig{display:flex;align-items:center;justify-content:space-between}
+  .sig .dir{font-size:30px;font-weight:700;letter-spacing:-.5px}
+  .sig .dir.up{color:var(--green)} .sig .dir.dn{color:var(--red)}
+  .sig .dir.wait{color:var(--muted);font-size:22px}
+  .conf{text-align:right}
+  .conf .pct{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}
+  .conf .lbl{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+  .bar{height:5px;background:var(--card2);border-radius:3px;margin-top:12px;overflow:hidden}
+  .bar>i{display:block;height:100%;width:0;border-radius:3px;background:var(--blue);
+    transition:width .35s,background .35s}
+  .meta{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);
+    margin-top:9px;font-variant-numeric:tabular-nums}
+  canvas{width:100%;height:120px;display:block;margin-top:6px}
+  .price{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;
+    margin-bottom:2px}
+  .bal{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .log{max-height:210px;overflow-y:auto;font-size:12px;font-family:ui-monospace,Menlo,monospace;
+    line-height:1.55;-webkit-overflow-scrolling:touch}
+  .log div{padding:2px 0;border-bottom:1px solid rgba(255,255,255,.035)}
+  .log .t{color:#5c6b87;margin-right:7px}
+  .log .win{color:var(--green)} .log .loss{color:var(--red)}
+  .log .info{color:#9fb0cc} .log .trade{color:var(--blue)}
+  .log .err{color:var(--amber)}
+  .warn{font-size:11.5px;color:var(--amber);line-height:1.5;margin-top:10px}
+  .stat{display:flex;justify-content:space-between;font-size:12.5px;padding:3px 0;
+    color:var(--muted);font-variant-numeric:tabular-nums}
+  .stat b{color:var(--text);font-weight:600}
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <h1>⚡ Deriv AI Trader</h1>
+  <div class="status"><span class="dot" id="dot"></span><span id="statusTxt">Offline</span></div>
+</div>
+
+<!-- CONNECTION -->
+<div class="card">
+  <h2>Connection</h2>
+  <label>App ID <span style="color:#5c6b87">(use 1089 to test, or your own)</span></label>
+  <input id="appId" value="1089" inputmode="numeric" />
+  <label>API Token (PAT) — scope must include <b>Read</b> + <b>Trade</b></label>
+  <input id="token" type="password" placeholder="paste your token" autocomplete="off" />
+  <label>Symbol</label>
+  <select id="symbol">
+    <option value="R_10">Volatility 10</option>
+    <option value="R_25">Volatility 25</option>
+    <option value="R_50">Volatility 50</option>
+    <option value="R_75">Volatility 75</option>
+    <option value="R_100" selected>Volatility 100</option>
+    <option value="1HZ100V">Volatility 100 (1s)</option>
+    <option value="1HZ10V">Volatility 10 (1s)</option>
+    <option value="frxEURUSD">EUR/USD</option>
+    <option value="frxGBPUSD">GBP/USD</option>
+    <option value="frxUSDJPY">USD/JPY</option>
+  </select>
+  <div class="row" style="margin-top:11px">
+    <button id="btnConnect" class="green">Connect</button>
+    <button id="btnDisconnect" class="ghost" disabled>Disconnect</button>
+  </div>
+  <div class="bal" style="margin-top:11px">Account: <b id="acct">—</b> &nbsp;|&nbsp; Balance: <b id="balance">—</b></div>
+</div>
+
+<!-- SIGNAL -->
+<div class="card">
+  <h2>Live Signal</h2>
+  <div class="sig">
+    <div class="dir wait" id="dirTxt">WAIT</div>
+    <div class="conf">
+      <div class="pct" id="confTxt">0%</div>
+      <div class="lbl">confidence</div>
+    </div>
+  </div>
+  <div class="bar"><i id="confBar"></i></div>
+  <div class="meta">
+    <span id="rsiTxt">RSI —</span>
+    <span id="emaTxt">EMA —</span>
+    <span id="volTxt">VOL —</span>
+  </div>
+  <div class="price" id="priceTxt" style="margin-top:14px">—</div>
+  <canvas id="chart"></canvas>
+</div>
+
+<!-- STRATEGY -->
+<div class="card">
+  <h2>Strategy &amp; Risk</h2>
+  <div class="row">
+    <div><label>Stake (USD)</label><input id="stake" type="number" value="0.5" step="0.05" min="0.35" inputmode="decimal" /></div>
+    <div><label>Min confidence %</label><input id="minConf" type="number" value="75" min="50" max="100" step="1" inputmode="numeric" /></div>
+  </div>
+  <div class="row">
+    <div><label>Max trades / day</label><input id="maxTrades" type="number" value="12" min="1" inputmode="numeric" /></div>
+    <div><label>Max daily loss (USD)</label><input id="maxLoss" type="number" value="5" step="0.5" min="0.5" inputmode="decimal" /></div>
+  </div>
+  <label>Cooldown after a trade (seconds)</label>
+  <input id="cooldown" type="number" value="120" min="30" inputmode="numeric" />
+
+  <div style="margin-top:12px" class="stat"><span>Trades today</span><b id="stTrades">0 / 12</b></div>
+  <div class="stat"><span>Realized P/L today</span><b id="stPL">0.00</b></div>
+
+  <div class="row" style="margin-top:13px">
+    <button id="btnTest" class="ghost" disabled>Test trade</button>
+    <button id="btnAuto" class="green" disabled>Start Auto</button>
+  </div>
+  <div class="warn">⚠️ Run this on a <b>demo</b> token first. Use a separate token from your live one. The bot stops itself when it hits a daily limit.</div>
+</div>
+
+<!-- LOG -->
+<div class="card">
+  <h2>Activity</h2>
+  <div class="log" id="log"></div>
+</div>
+
+<script>
+/* ============================================================
+   STATE
+   ============================================================ */
+const S = {
+  ws: null, connected: false, authorized: false,
+  loginid: null, balance: 0, currency: 'USD',
+  symbol: 'R_100',
+  ticks: [],            // {epoch, quote}
+  tickSubId: null,
+  pendingBuy: false, pendingDir: null,
+  openContract: null,
+  auto: false,
+  trades: 0, realized: 0,
+  lastTradeAt: 0,
+  warmupDone: false,
+  cfg: {}
+};
+
+const $ = id => document.getElementById(id);
+const MAX_TICKS = 800;
+
+/* ============================================================
+   CONFIG PERSISTENCE
+   ============================================================ */
+function loadCfg(){
+  try {
+    const c = JSON.parse(localStorage.getItem('datr') || '{}');
+    if (c.appId) $('appId').value = c.appId;
+    if (c.token) $('token').value = c.token;
+    if (c.symbol) { $('symbol').value = c.symbol; S.symbol = c.symbol; }
+    if (c.stake) $('stake').value = c.stake;
+    if (c.minConf) $('minConf').value = c.minConf;
+    if (c.maxTrades) $('maxTrades').value = c.maxTrades;
+    if (c.maxLoss) $('maxLoss').value = c.maxLoss;
+    if (c.cooldown) $('cooldown').value = c.cooldown;
+  } catch(e){}
+}
+function saveCfg(){
+  localStorage.setItem('datr', JSON.stringify({
+    appId:$('appId').value, token:$('token').value, symbol:$('symbol').value,
+    stake:$('stake').value, minConf:$('minConf').value,
+    maxTrades:$('maxTrades').value, maxLoss:$('maxLoss').value,
+    cooldown:$('cooldown').value
+  }));
+}
+function readCfg(){
+  S.cfg = {
+    stake: parseFloat($('stake').value) || 0.5,
+    minConf: parseInt($('minConf').value) || 75,
+    maxTrades: parseInt($('maxTrades').value) || 12,
+    maxLoss: parseFloat($('maxLoss').value) || 5,
+    cooldown: (parseInt($('cooldown').value) || 120) * 1000
+  };
+  $('stTrades').textContent = `${S.trades} / ${S.cfg.maxTrades}`;
+  saveCfg();
+}
+
+/* ============================================================
+   LOGGING
+   ============================================================ */
+function log(kind, msg){
+  const el = $('log');
+  const d = document.createElement('div');
+  const t = new Date().toLocaleTimeString('en-GB', {hour12:false});
+  d.className = kind;
+  d.innerHTML = `<span class="t">${t}</span>${escapeHtml(msg)}`;
+  el.prepend(d);
+  while (el.children.length > 120) el.lastChild.remove();
+}
+function escapeHtml(s){
+  return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
+/* ============================================================
+   WEBSOCKET
+   ============================================================ */
+function send(obj){
+  if (S.ws && S.ws.readyState === WebSocket.OPEN) S.ws.send(JSON.stringify(obj));
+}
+
+function connect(){
+  const appId = ($('appId').value || '1089').trim();
+  const token = $('token').value.trim();
+  if (!token) { log('err','Enter your API token first.'); return; }
+
+  setStatus('wait','Connecting…');
+  S.ws = new WebSocket(`wss://ws.derivws.com/websockets/v3?app_id=${appId}`);
+
+  S.ws.onopen = () => {
+    S.connected = true;
+    log('info','Socket open — authorizing…');
+    send({ authorize: token });
+  };
+
+  S.ws.onmessage = ev => {
+    let d; try { d = JSON.parse(ev.data); } catch(e){ return; }
+    handle(d);
+  };
+
+  S.ws.onerror = () => log('err','Socket error.');
+  S.ws.onclose = () => {
+    S.connected = false; S.authorized = false; S.auto = false;
+    setStatus('off','Offline');
+    $('btnConnect').disabled = false;
+    $('btnDisconnect').disabled = true;
+    $('btnAuto').disabled = true;
+    $('btnTest').disabled = true;
+    $('btnAuto').textContent = 'Start Auto';
+    log('err','Disconnected.');
+  };
+}
+
+function disconnect(){
+  if (S.ws) { try { S.ws.close(); } catch(e){} }
+}
+
+function setStatus(cls, txt){
+  const dot = $('dot');
+  dot.className = 'dot' + (cls === 'on' ? ' on' : cls === 'wait' ? ' wait' : '');
+  $('statusTxt').textContent = txt;
+}
+
+/* ============================================================
+   MESSAGE ROUTER
+   ============================================================ */
+function handle(d){
+  if (d.error){
+    S.pendingBuy = false;
+    log('err', d.error.message || 'API error');
+    if (d.msg_type === 'buy' || d.msg_type === 'proposal') S.pendingBuy = false;
+    return;
+  }
+  switch (d.msg_type){
+    case 'authorize': onAuthorize(d.authorize); break;
+    case 'tick': onTick(d.tick, d.subscription); break;
+    case 'history': onHistory(d.history); break;
+    case 'proposal': onProposal(d.proposal); break;
+    case 'buy': onBuy(d.buy); break;
+    case 'proposal_open_contract': onContract(d.proposal_open_contract, d.subscription); break;
+    case 'balance': onBalance(d.balance); break;
+  }
+}
+
+/* ============================================================
+   AUTH
+   ============================================================ */
+function onAuthorize(a){
+  S.authorized = true;
+  S.loginid = a.loginid;
+  S.balance = parseFloat(a.balance);
+  S.currency = a.currency || 'USD';
+
+  $('acct').textContent = a.loginid;
+  $('balance').textContent = `${S.balance.toFixed(2)} ${S.currency}`;
+
+  const isDemo = /VRTC|DEMO/i.test(a.loginid);
+  setStatus('on', isDemo ? 'Demo connected' : 'LIVE connected');
+  log('info', `Authorized ${a.loginid} (${isDemo ? 'DEMO' : 'REAL'}) — balance ${S.balance.toFixed(2)}`);
+
+  $('btnConnect').disabled = true;
+  $('btnDisconnect').disabled = false;
+  $('btnTest').disabled = false;
+  $('btnAuto').disabled = false;
+
+  send({ balance: 1, subscribe: 1 });
+  subscribeMarket();
+
+  // warm-up
+  setTimeout(() => { S.warmupDone = true; }, 4000);
+}
+
+function onBalance(b){
+  S.balance = parseFloat(b.balance);
+  $('balance').textContent = `${S.balance.toFixed(2)} ${b.currency}`;
+}
+
+/* ============================================================
+   MARKET DATA
+   ============================================================ */
+function subscribeMarket(){
+  if (S.tickSubId) { send({ forget: S.tickSubId }); S.tickSubId = null; }
+  S.ticks = [];
+  S.symbol = $('symbol').value;
+  send({ ticks: S.symbol, subscribe: 1 });
+  send({ ticks_history: S.symbol, end: 'latest', count: 300,
+         style: 'ticks', start: 1, adjust_start_time: 1 });
+}
+
+function onHistory(h){
+  if (!h || !h.times || !h.prices) return;
+  const hist = h.times.map((t,i) => ({ epoch: t, quote: parseFloat(h.prices[i]) }));
+  const merged = [...hist, ...S.ticks];
+  const seen = new Set();
+  S.ticks = merged
+    .filter(t => { if (seen.has(t.epoch)) return false; seen.add(t.epoch); return true; })
+    .sort((a,b) => a.epoch - b.epoch)
+    .slice(-MAX_TICKS);
+  render();
+  log('info', `History loaded (${hist.length} ticks).`);
+}
+
+function onTick(t, sub){
+  if (sub && sub.id) S.tickSubId = sub.id;
+  S.ticks.push({ epoch: t.epoch, quote: parseFloat(t.quote) });
+  if (S.ticks.length > MAX_TICKS) S.ticks.splice(0, S.ticks.length - MAX_TICKS);
+  render();
+  evaluate();
+}
+
+/* ============================================================
+   INDICATORS
+   ============================================================ */
+function ema(arr, period){
+  const k = 2/(period+1);
+  let e = arr[0];
+  const out = [e];
+  for (let i=1;i<arr.length;i++){ e = arr[i]*k + e*(1-k); out.push(e); }
+  return out;
+}
+
+function rsi(arr, period=14){
+  if (arr.length < period + 1) return null;
+  let g = 0, l = 0;
+  for (let i = arr.length - period; i < arr.length; i++){
+    const d = arr[i] - arr[i-1];
+    if (d >= 0) g += d; else l -= d;
+  }
+  if (l === 0) return 100;
+  const rs = g / l;
+  return 100 - 100/(1+rs);
+}
+
+/* ============================================================
+   STRATEGY — ensemble score with confidence gate
+   ============================================================ */
+let lastSignal = { dir:'WAIT', conf:0, rsi:null, emaFast:null, emaSlow:null, vol:0 };
+
+function evaluate(){
+  const q = S.ticks.map(t => t.quote);
+  if (q.length < 60) return;
+
+  const price = q[q.length-1];
+
+  const ef = ema(q, 9), es = ema(q, 21);
+  const f = ef[ef.length-1], s = es[es.length-1];
+  const r = rsi(q, 14);
+
+  // momentum over last 20 ticks
+  const base = q[q.length-21];
+  const mom = (price - base) / base * 100;
+
+  // realised volatility of recent returns
+  const rets = [];
+  for (let i = q.length-50; i < q.length; i++){
+    if (i > 0) rets.push((q[i]-q[i-1])/q[i-1]);
+  }
+  const vol = Math.sqrt(rets.reduce((a,b)=>a+b*b,0)/rets.length) * 100;
+
+  let score = 0;
+
+  // 1. EMA trend alignment (max ±35)
+  const gap = (f - s) / s * 100;
+  if (gap > 0.0015) score += Math.min(1, gap/0.015) * 35;
+  else if (gap < -0.0015) score -= Math.min(1, -gap/0.015) * 35;
+
+  // 2. RSI (max ±25)
+  if (r !== null){
+    if (r < 30) score += 25;
+    else if (r > 70) score -= 25;
+    else if (r > 52) score += (r-50) * 1.0;
+    else if (r < 48) score -= (50-r) * 1.0;
+  }
+
+  // 3. Momentum (max ±25)
+  if (mom > 0.02) score += Math.min(1, mom/0.25) * 25;
+  else if (mom < -0.02) score -= Math.min(1, -mom/0.25) * 25;
+
+  // normalise: max realistic |score| ≈ 85
+  const conf = Math.min(100, Math.round(Math.abs(score) / 0.85));
+  const dir = Math.abs(score) < 12 ? 'WAIT' : (score > 0 ? 'CALL' : 'PUT');
+
+  lastSignal = { dir, conf, rsi:r, emaFast:f, emaSlow:s, vol };
+
+  // --- UI ---
+  const dEl = $('dirTxt');
+  if (dir === 'CALL'){ dEl.textContent = 'BUY ▲'; dEl.className = 'dir up'; }
+  else if (dir === 'PUT'){ dEl.textContent = 'SELL ▼'; dEl.className = 'dir dn'; }
+  else { dEl.textContent = 'WAIT'; dEl.className = 'dir wait'; }
+
+  $('confTxt').textContent = conf + '%';
+  const bar = $('confBar');
+  bar.style.width = conf + '%';
+  bar.style.background = conf >= S.cfg.minConf ? 'var(--green)' : conf >= 55 ? 'var(--amber)' : 'var(--blue)';
+
+  $('rsiTxt').textContent = 'RSI ' + (r === null ? '—' : r.toFixed(1));
+  $('emaTxt').textContent = 'EMA ' + (gap >= 0 ? '+' : '') + gap.toFixed(3) + '%';
+  $('volTxt').textContent = 'VOL ' + vol.toFixed(4) + '%';
+
+  // --- auto trigger ---
+  if (S.auto && S.warmupDone) maybeTrade();
+}
+
+function maybeTrade(){
+  if (!S.auto || !S.authorized) return;
+  if (S.pendingBuy || S.openContract) return;
+  if (lastSignal.dir === 'WAIT') return;
+  if (lastSignal.conf < S.cfg.minConf) return;
+
+  const now = Date.now();
+  if (now - S.lastTradeAt < S.cfg.cooldown) return;
+  if (S.trades >= S.cfg.maxTrades){ stopAuto('Daily trade limit reached'); return; }
+  if (S.realized <= -S.cfg.maxLoss){ stopAuto('Daily loss limit reached'); return; }
+
+  placeTrade(lastSignal.dir);
+}
+
+/* ============================================================
+   TRADING
+   ============================================================ */
+function placeTrade(dir){
+  if (!S.authorized) return;
+  if (S.pendingBuy) return;
+
+  S.pendingBuy = true;
+  S.pendingDir = dir;
+
+  send({
+    proposal: 1,
+    amount: S.cfg.stake,
+    basis: 'stake',
+    contract_type: dir,
+    currency: S.currency,
+    duration: 5,
+    duration_unit: 'm',
+    symbol: S.symbol
+  });
+}
+
+function onProposal(p){
+  if (!S.pendingBuy) return;
+  const dir = S.pendingDir;
+
+  if (parseFloat(p.ask_price) > S.cfg.stake * 1.5){
+    S.pendingBuy = false;
+    log('err','Proposal price too high — skipped.');
+    return;
+  }
+
+  log('trade', `${dir} proposal @ ${parseFloat(p.ask_price).toFixed(2)} — buying…`);
+  send({ buy: p.id });
+}
+
+function onBuy(b){
+  S.pendingBuy = false;
+  S.trades++;
+  S.lastTradeAt = Date.now();
+  $('stTrades').textContent = `${S.trades} / ${S.cfg.maxTrades}`;
+
+  S.openContract = b.contract_id;
+  log('trade', `Contract ${b.contract_id} open · stake ${parseFloat(b.buy_price).toFixed(2)} · payout ${parseFloat(b.payout).toFixed(2)}`);
+
+  send({ proposal_open_contract: 1, contract_id: b.contract_id, subscribe: 1 });
+}
+
+function onContract(c, sub){
+  if (!c) return;
+  if (!c.is_sold) return;
+
+  const profit = parseFloat(c.profit || 0);
+  S.realized += profit;
+  S.openContract = null;
+
+  const sign = profit >= 0 ? '+' : '';
+  log(profit >= 0 ? 'win' : 'loss',
+      `Closed ${c.contract_id} · ${sign}${profit.toFixed(2)} ${S.currency} · total ${S.realized.toFixed(2)}`);
+
+  $('stPL').textContent = (S.realized >= 0 ? '+' : '') + S.realized.toFixed(2);
+
+  if (sub && sub.id) send({ forget: sub.id });
+  send({ balance: 1 });
+
+  if (S.auto && S.realized <= -S.cfg.maxLoss) stopAuto('Daily loss limit reached');
+  if (S.auto && S.trades >= S.cfg.maxTrades) stopAuto('Daily trade limit reached');
+}
+
+/* ============================================================
+   AUTO CONTROL
+   ============================================================ */
+function startAuto(){
